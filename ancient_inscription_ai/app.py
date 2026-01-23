@@ -8,13 +8,6 @@ import json
 from deep_translator import GoogleTranslator
 import PyPDF2
 
-# Try to import pytesseract, but handle gracefully if Tesseract is not installed
-try:
-    import pytesseract
-    PYTESSERACT_AVAILABLE = True
-except Exception:
-    PYTESSERACT_AVAILABLE = False
-
 # Add caching for translations
 @st.cache_data
 def translate_with_cache(text):
@@ -146,10 +139,6 @@ st.markdown("""
 هذا التطبيق يستخدم الذكاء الاصطناعي لتحليل صور النقوش القديمة مثل السومرية والأكادية، 
 .يحول النقوش الطينيه الى صورة حيه للنص المسماري
 """)
-
-# Show warning if Tesseract is not available
-if not PYTESSERACT_AVAILABLE:
-    st.warning("⚠️ تنبيه: Tesseract غير مثبت. سيتم عرض رموز عشوائية بدلاً من الكشف الفعلي.")
 
 uploaded_file = st.file_uploader("اختر صورة النقش القديم", type=["jpg", "jpeg", "png"])
 
