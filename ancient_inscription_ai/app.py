@@ -100,8 +100,10 @@ extended_dict = {
 pdf_path = os.path.join(os.path.dirname(__file__), 'قاموس العلامات المسمارية.pdf')
 pdf_dict = load_dict_from_pdf(pdf_path)
 
-# Merge PDF dict with existing
+# Merge PDF dict with existing and add extended dictionary
+sumerian_dict.update(extended_dict)
 sumerian_dict.update(pdf_dict)
+akkadian_dict.update(extended_dict)
 akkadian_dict.update(pdf_dict)
 
 # Detection functions
@@ -135,7 +137,9 @@ def translate_full_text(symbols, script_type):
     # Text is already in Arabic, no need for translation
     return full_text
 
-st.set_page_config(page_title="Nabu AI", page_icon="🗿", layout="wide")
+# Only run Streamlit code if this is the main module
+if __name__ == "__main__":
+    st.set_page_config(page_title="Nabu AI", page_icon="🗿", layout="wide")
 
 st.title(" 𒀭 نابو  للكتابه المسمارية")
 st.markdown("""
@@ -165,6 +169,9 @@ if uploaded_file is not None:
 
         st.success("✅ تمت معالجة الصورة بنجاح!")
         
+        # Debug: Show detected symbols
+        st.write(f"**رموز مكتشفة ({len(symbols)}): {', '.join(symbols)}**")
+        
         col1, col2 = st.columns(2)
         
         with col1:
@@ -177,9 +184,12 @@ if uploaded_file is not None:
 
         # Full translation
         st.divider()
-        full_translation = translate_full_text(symbols, script_type)
-        st.subheader("🔤 الترجمة الكاملة للنص:")
-        st.info(f"**{full_translation}**")
+        if symbols:
+            full_translation = translate_full_text(symbols, script_type)
+            st.subheader("🔤 الترجمة الكاملة للنص:")
+            st.info(f"**{full_translation}**")
+        else:
+            st.warning("⚠️ لم يتم اكتشاف رموز في الصورة")
 
         # Individual symbols
         st.divider()
@@ -210,5 +220,8 @@ if uploaded_file is not None:
         import traceback
         st.error(traceback.format_exc())
 
-st.markdown("---")
-st.markdown("تم تطويره باستخدام Streamlit و OpenCV | نابو AI")
+    st.markdown("---")
+    st.markdown("تم تطويره باستخدام Streamlit و OpenCV | نابو AI")
+
+# Export for compatibility with wrapper
+__all__ = ['sumerian_dict', 'akkadian_dict', 'extended_dict', 'detect_sumerian', 'detect_akkadian', 'get_meaning', 'translate_full_text', 'preprocess_image']
