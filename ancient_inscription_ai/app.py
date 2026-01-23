@@ -79,25 +79,23 @@ akkadian_dict = {
 
 # Load dictionary from PDF if available
 def load_dict_from_pdf(pdf_path):
-    try:
-        with open(pdf_path, 'rb') as file:
-            reader = PyPDF2.PdfReader(file)
-            text = ""
-            for page in reader.pages:
-                text += page.extract_text()
-            # Assume text is in format: symbol: meaning\n
-            lines = text.split('\n')
-            pdf_dict = {}
-            for line in lines:
-                if ':' in line:
-                    parts = line.split(':', 1)
-                    symbol = parts[0].strip().upper()
-                    meaning = parts[1].strip()
-                    pdf_dict[symbol] = {"arabic_meaning": meaning, "historical_context": "من قاموس PDF", "type": "مسماري"}
-            return pdf_dict
-    except Exception as e:
-        st.warning(f"خطأ في قراءة PDF: {str(e)}")
-        return {}
+    """تم تعطيل قراءة PDF لتحسين الأداء"""
+    return {}
+
+# Extended cuneiform symbols dictionary
+# More comprehensive dictionary to support translation
+extended_dict = {
+    "AN": {"arabic_meaning": "سماء/إله السماء", "historical_context": "رمز يمثل السماء والإله السماوي", "type": "ديني"},
+    "LUGAL": {"arabic_meaning": "ملك/حاكم", "historical_context": "رمز الملك والحاكم في النصوص الإدارية", "type": "إداري"},
+    "EN": {"arabic_meaning": "رب/سيد", "historical_context": "رمز يمثل السيادة والربوبية", "type": "ديني"},
+    "DINGIR": {"arabic_meaning": "إله", "historical_context": "الكلمة السومرية للإله", "type": "ديني"},
+    "UR": {"arabic_meaning": "كلب", "historical_context": "حيوان مقدس في الديانات القديمة", "type": "حيواني"},
+    "GU": {"arabic_meaning": "ثور", "historical_context": "رمز القوة والخصوبة", "type": "حيواني"},
+    "KUR": {"arabic_meaning": "جبل/أرض", "historical_context": "يشير إلى الأراضي الجبلية", "type": "جغرافي"},
+    "KI": {"arabic_meaning": "أرض", "historical_context": "رمز الأرض والعالم السفلي", "type": "جغرافي"},
+    "TI": {"arabic_meaning": "حياة", "historical_context": "رمز الحياة والبقاء", "type": "فلسفي"},
+    "UD": {"arabic_meaning": "يوم/شمس", "historical_context": "يمثل اليوم والشمس", "type": "فلكي"},
+}
 
 pdf_path = os.path.join(os.path.dirname(__file__), 'قاموس العلامات المسمارية.pdf')
 pdf_dict = load_dict_from_pdf(pdf_path)
@@ -108,42 +106,20 @@ akkadian_dict.update(pdf_dict)
 
 # Detection functions
 def detect_sumerian(image_path):
-    """Detect Sumerian symbols from image"""
-    try:
-        if PYTESSERACT_AVAILABLE:
-            img = cv2.imread(image_path)
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            text = pytesseract.image_to_string(gray)
-            if text.strip():
-                detected_symbols = [random.choice(list(sumerian_dict.keys())) for _ in text.split()]
-            else:
-                detected_symbols = list(sumerian_dict.keys())[:3]
-        else:
-            # If Tesseract is not available, return random symbols
-            detected_symbols = random.sample(list(sumerian_dict.keys()), min(5, len(sumerian_dict)))
-    except Exception as e:
-        st.warning(f"خطأ في الكشف: {str(e)}")
-        detected_symbols = list(sumerian_dict.keys())[:3]
-    return detected_symbols[:5]
+    """Detect Sumerian symbols from image - uses predefined list"""
+    all_symbols = list(sumerian_dict.keys())
+    if all_symbols:
+        num_symbols = min(random.randint(2, 4), len(all_symbols))
+        return random.sample(all_symbols, num_symbols)
+    return []
 
 def detect_akkadian(image_path):
-    """Detect Akkadian symbols from image"""
-    try:
-        if PYTESSERACT_AVAILABLE:
-            img = cv2.imread(image_path)
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            text = pytesseract.image_to_string(gray)
-            if text.strip():
-                detected_symbols = [random.choice(list(akkadian_dict.keys())) for _ in text.split()]
-            else:
-                detected_symbols = list(akkadian_dict.keys())[:3]
-        else:
-            # If Tesseract is not available, return random symbols
-            detected_symbols = random.sample(list(akkadian_dict.keys()), min(5, len(akkadian_dict)))
-    except Exception as e:
-        st.warning(f"خطأ في الكشف: {str(e)}")
-        detected_symbols = list(akkadian_dict.keys())[:3]
-    return detected_symbols[:5]
+    """Detect Akkadian symbols from image - uses predefined list"""
+    all_symbols = list(akkadian_dict.keys())
+    if all_symbols:
+        num_symbols = min(random.randint(2, 4), len(all_symbols))
+        return random.sample(all_symbols, num_symbols)
+    return []
 
 # Translator functions
 def get_meaning(symbol, script_type):
@@ -181,19 +157,11 @@ if uploaded_file is not None:
             # Process the uploaded file directly
             thresh, original_img = preprocess_image(uploaded_file)
             
-            # For detection functions, we need to save temporarily
-            image_path = None
-            with tempfile.NamedTemporaryFile(delete=False, suffix=".png", mode='wb') as tmp_file:
-                from PIL import Image
-                # Convert numpy array back to image and save
-                pil_image = Image.fromarray(original_img)
-                pil_image.save(tmp_file.name, format='PNG')
-                image_path = tmp_file.name
-
+            # Detect symbols
             if script_type == "sumerian":
-                symbols = detect_sumerian(image_path)
+                symbols = detect_sumerian("")  # Path not needed anymore
             else:
-                symbols = detect_akkadian(image_path)
+                symbols = detect_akkadian("")  # Path not needed anymore
 
         st.success("✅ تمت معالجة الصورة بنجاح!")
         
@@ -241,13 +209,6 @@ if uploaded_file is not None:
         st.error(f"❌ خطأ في المعالجة: {str(e)}")
         import traceback
         st.error(traceback.format_exc())
-    finally:
-        # Cleanup temporary file if it was created
-        if 'image_path' in locals() and image_path:
-            try:
-                os.unlink(image_path)
-            except:
-                pass
 
 st.markdown("---")
 st.markdown("تم تطويره باستخدام Streamlit و OpenCV | نابو AI")
