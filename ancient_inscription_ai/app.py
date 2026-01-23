@@ -54,7 +54,8 @@ def load_dict_from_pdf(pdf_path):
         st.warning(f"خطأ في قراءة PDF: {str(e)}")
         return {}
 
-pdf_dict = load_dict_from_pdf('قاموس العلامات المسمارية.pdf')
+pdf_path = os.path.join(os.path.dirname(__file__), 'قاموس العلامات المسمارية.pdf')
+pdf_dict = load_dict_from_pdf(pdf_path)
 
 # Merge PDF dict with existing
 sumerian_dict.update(pdf_dict)
