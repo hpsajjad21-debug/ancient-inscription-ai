@@ -1,7 +1,6 @@
 streamlit==1.53.1
 opencv-python-headless==4.13.0.90
 numpy==2.4.1
-pytesseract==0.3.13
 deep-translator==1.11.4
 PyPDF2==3.0.1
 reportlab==4.4.9
