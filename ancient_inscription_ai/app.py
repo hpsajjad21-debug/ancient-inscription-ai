@@ -5,6 +5,10 @@ import random
 from PIL import Image as PILImage
 
 # Cuneiform symbols dictionaries
+# مصدر البيانات: قاموس Labat للكتابة المسمارية
+# https://archive.org/details/Labat
+# البيانات مستخرجة من قاموس Labat الشهير
+
 SUMERIAN_DICT = {
     "AN": {"meaning": "سماء", "type": "ديني"},
     "LUGAL": {"meaning": "ملك", "type": "إداري"},
