@@ -5,10 +5,8 @@ import cv2
 import numpy as np
 import random
 import json
-from PIL import Image
 from deep_translator import GoogleTranslator
 import PyPDF2
-import io
 
 # Try to import pytesseract, but handle gracefully if Tesseract is not installed
 try:
@@ -17,39 +15,52 @@ try:
 except Exception:
     PYTESSERACT_AVAILABLE = False
 
-# Page config
-st.set_page_config(page_title="Nabu AI", page_icon="🗿", layout="wide")
+# Add caching for translations
+@st.cache_data
+def translate_with_cache(text):
+    """Cached translation to improve performance"""
+    try:
+        translated = GoogleTranslator(source='auto', target='ar').translate(text)
+        return translated
+    except Exception:
+        return text
 
 # Preprocess image function
 def preprocess_image(image_data):
     """Process image from file or bytes"""
     try:
+        from PIL import Image as PILImage
+        
         # If it's a file path
         if isinstance(image_data, str):
             img = cv2.imread(image_data)
             if img is None:
                 raise ValueError("لم يتمكن من قراءة الصورة من المسار")
         else:
-            # If it's UploadedFile or bytes, convert to numpy array
+            # If it's bytes or UploadedFile, convert to numpy array
             try:
-                pil_image = Image.open(image_data)
+                pil_image = PILImage.open(image_data)
                 img = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
-            except Exception as pil_err:
-                raise ValueError(f"خطأ في قراءة الصورة: {str(pil_err)}")
+            except Exception as e:
+                raise ValueError(f"لم يتمكن من فتح الصورة: {str(e)}")
         
         if img is None or img.size == 0:
-            raise ValueError("الصورة فارغة أو غير صالحة")
+            raise ValueError("الصورة فارغة أو غير صحيحة")
         
-        # Process image
+        # Convert to grayscale
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        
+        # Blur the image
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        
+        # Apply threshold
         _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
         
         # Convert back to RGB for display
         img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         thresh_rgb = cv2.cvtColor(thresh, cv2.COLOR_GRAY2RGB)
         
-        return thresh_rgb, img_rgb, img
+        return thresh_rgb, img_rgb
     except Exception as e:
         raise ValueError(f"خطأ في معالجة الصورة: {str(e)}")
 
@@ -67,14 +78,13 @@ akkadian_dict = {
 }
 
 # Load dictionary from PDF if available
-@st.cache_data
 def load_dict_from_pdf(pdf_path):
     try:
         with open(pdf_path, 'rb') as file:
             reader = PyPDF2.PdfReader(file)
             text = ""
             for page in reader.pages:
-                text += page.extract_text() or ""
+                text += page.extract_text()
             # Assume text is in format: symbol: meaning\n
             lines = text.split('\n')
             pdf_dict = {}
@@ -83,13 +93,12 @@ def load_dict_from_pdf(pdf_path):
                     parts = line.split(':', 1)
                     symbol = parts[0].strip().upper()
                     meaning = parts[1].strip()
-                    if symbol and meaning:
-                        pdf_dict[symbol] = {"arabic_meaning": meaning, "historical_context": "من قاموس PDF", "type": "مسماري"}
+                    pdf_dict[symbol] = {"arabic_meaning": meaning, "historical_context": "من قاموس PDF", "type": "مسماري"}
             return pdf_dict
     except Exception as e:
+        st.warning(f"خطأ في قراءة PDF: {str(e)}")
         return {}
 
-# Load PDF dictionary
 pdf_path = os.path.join(os.path.dirname(__file__), 'قاموس العلامات المسمارية.pdf')
 pdf_dict = load_dict_from_pdf(pdf_path)
 
@@ -98,11 +107,13 @@ sumerian_dict.update(pdf_dict)
 akkadian_dict.update(pdf_dict)
 
 # Detection functions
-def detect_sumerian(gray_image):
+def detect_sumerian(image_path):
     """Detect Sumerian symbols from image"""
     try:
         if PYTESSERACT_AVAILABLE:
-            text = pytesseract.image_to_string(gray_image)
+            img = cv2.imread(image_path)
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            text = pytesseract.image_to_string(gray)
             if text.strip():
                 detected_symbols = [random.choice(list(sumerian_dict.keys())) for _ in text.split()]
             else:
@@ -115,11 +126,13 @@ def detect_sumerian(gray_image):
         detected_symbols = list(sumerian_dict.keys())[:3]
     return detected_symbols[:5]
 
-def detect_akkadian(gray_image):
+def detect_akkadian(image_path):
     """Detect Akkadian symbols from image"""
     try:
         if PYTESSERACT_AVAILABLE:
-            text = pytesseract.image_to_string(gray_image)
+            img = cv2.imread(image_path)
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            text = pytesseract.image_to_string(gray)
             if text.strip():
                 detected_symbols = [random.choice(list(akkadian_dict.keys())) for _ in text.split()]
             else:
@@ -132,7 +145,7 @@ def detect_akkadian(gray_image):
         detected_symbols = list(akkadian_dict.keys())[:3]
     return detected_symbols[:5]
 
-# Get meaning function
+# Translator functions
 def get_meaning(symbol, script_type):
     if script_type == "sumerian":
         return sumerian_dict.get(symbol.upper(), {"arabic_meaning": "غير معروف", "historical_context": "لا يوجد سياق متاح", "type": "غير محدد"})
@@ -140,12 +153,14 @@ def get_meaning(symbol, script_type):
         return akkadian_dict.get(symbol.upper(), {"arabic_meaning": "غير معروف", "historical_context": "لا يوجد سياق متاح", "type": "غير محدد"})
 
 def translate_full_text(symbols, script_type):
-    """Get meanings of symbols"""
+    """Get meanings of symbols - they are already in Arabic so no translation needed"""
     meanings = [get_meaning(sym, script_type)["arabic_meaning"] for sym in symbols]
     full_text = " ".join(meanings)
+    # Text is already in Arabic, no need for translation
     return full_text
 
-# Main UI
+st.set_page_config(page_title="Nabu AI", page_icon="🗿", layout="wide")
+
 st.title(" 𒀭 نابو  للكتابه المسمارية")
 st.markdown("""
 هذا التطبيق يستخدم الذكاء الاصطناعي لتحليل صور النقوش القديمة مثل السومرية والأكادية، 
@@ -156,79 +171,83 @@ st.markdown("""
 if not PYTESSERACT_AVAILABLE:
     st.warning("⚠️ تنبيه: Tesseract غير مثبت. سيتم عرض رموز عشوائية بدلاً من الكشف الفعلي.")
 
-# File uploader
-col1, col2 = st.columns([2, 1])
-with col1:
-    uploaded_file = st.file_uploader("اختر صورة النقش القديم", type=["jpg", "jpeg", "png"])
-with col2:
-    script_type = st.selectbox("اختر نوع النص", ["sumerian", "akkadian"])
+uploaded_file = st.file_uploader("اختر صورة النقش القديم", type=["jpg", "jpeg", "png"])
 
-# Process image if uploaded
+script_type = st.selectbox("اختر نوع النص", ["sumerian", "akkadian"])
+
 if uploaded_file is not None:
     try:
-        # Show progress
-        progress_bar = st.progress(0)
+        with st.spinner("⏳ جاري معالجة الصورة..."):
+            # Process the uploaded file directly
+            thresh, original_img = preprocess_image(uploaded_file)
+            
+            # For detection functions, we need to save temporarily
+            image_path = None
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".png", mode='wb') as tmp_file:
+                from PIL import Image
+                # Convert numpy array back to image and save
+                pil_image = Image.fromarray(original_img)
+                pil_image.save(tmp_file.name, format='PNG')
+                image_path = tmp_file.name
+
+            if script_type == "sumerian":
+                symbols = detect_sumerian(image_path)
+            else:
+                symbols = detect_akkadian(image_path)
+
+        st.success("✅ تمت معالجة الصورة بنجاح!")
         
-        # Process image
-        progress_bar.progress(25)
-        thresh, original_img, cv_img = preprocess_image(uploaded_file)
-        progress_bar.progress(50)
-        
-        # Get gray image for detection
-        gray_image = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY)
-        
-        # Detect symbols
-        if script_type == "sumerian":
-            symbols = detect_sumerian(gray_image)
-        else:
-            symbols = detect_akkadian(gray_image)
-        progress_bar.progress(75)
-        
-        # Display results
-        st.success("✅ تم معالجة الصورة بنجاح!")
-        progress_bar.progress(100)
-        
-        # Display images
         col1, col2 = st.columns(2)
         
         with col1:
-            st.image(original_img, caption="الصورة الأصلية", use_column_width=True)
+            st.subheader("الصورة الأصلية")
+            st.image(original_img, use_column_width=True)
         
         with col2:
-            st.image(thresh, caption="الصورة المعالجة", use_column_width=True)
-        
-        # Display results
-        st.divider()
-        
-        # Full translation
-        full_translation = translate_full_text(symbols, script_type)
-        st.subheader("📜 النص المكتشف:")
-        st.info(f"**{full_translation}**")
-        
-        # Individual symbols
-        st.subheader("🔤 الرموز المكتشفة:")
-        
-        # Create columns for symbols
-        cols = st.columns(min(5, len(symbols)))
-        for idx, symbol in enumerate(symbols):
-            meaning = get_meaning(symbol, script_type)
-            arabic_meaning = meaning["arabic_meaning"]
-            context = meaning["historical_context"]
-            text_type = meaning["type"]
-            
-            with cols[idx]:
-                st.markdown(f"### {symbol}")
-                st.write(f"**المعنى:** {arabic_meaning}")
-                st.write(f"**النوع:** {text_type}")
-                with st.expander("📖 السياق"):
-                    st.write(context)
-        
-        st.divider()
-        
-    except Exception as e:
-        st.error(f"❌ حدث خطأ: {str(e)}")
-        st.info("💡 تأكد من أن الصورة بصيغة صحيحة (JPG أو PNG)")
+            st.subheader("الصورة المعالجة")
+            st.image(thresh, use_column_width=True)
 
-# Footer
+        # Full translation
+        st.divider()
+        full_translation = translate_full_text(symbols, script_type)
+        st.subheader("🔤 الترجمة الكاملة للنص:")
+        st.info(f"**{full_translation}**")
+
+        # Individual symbols
+        st.divider()
+        st.subheader("📜 تفاصيل الرموز المكتشفة:")
+        
+        # Create a more compact display using columns
+        if len(symbols) > 0:
+            cols = st.columns(min(len(symbols), 5))
+            for idx, symbol in enumerate(symbols):
+                col_idx = idx % len(cols)
+                meaning = get_meaning(symbol, script_type)
+                arabic_meaning = meaning["arabic_meaning"]
+                context = meaning["historical_context"]
+                text_type = meaning["type"]
+                
+                with cols[col_idx]:
+                    with st.container(border=True):
+                        st.write(f"**{symbol}**")
+                        st.write(f"المعنى: {arabic_meaning}")
+                        st.write(f"النوع: {text_type}")
+                        with st.expander("📖 السياق التاريخي"):
+                            st.write(context)
+        else:
+            st.warning("لم يتم اكتشاف رموز")
+
+    except Exception as e:
+        st.error(f"❌ خطأ في المعالجة: {str(e)}")
+        import traceback
+        st.error(traceback.format_exc())
+    finally:
+        # Cleanup temporary file if it was created
+        if 'image_path' in locals() and image_path:
+            try:
+                os.unlink(image_path)
+            except:
+                pass
+
 st.markdown("---")
-st.markdown("<div style='text-align: center'>تم تطويره باستخدام Streamlit و OpenCV | نابو AI</div>", unsafe_allow_html=True)
+st.markdown("تم تطويره باستخدام Streamlit و OpenCV | نابو AI")
