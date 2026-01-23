@@ -26,14 +26,33 @@ def translate_with_cache(text):
         return text
 
 # Preprocess image function
-def preprocess_image(image_path):
-    img = cv2.imread(image_path)
-    if img is None:
-        raise ValueError("Unable to load image")
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    return thresh, img
+def preprocess_image(image_data):
+    """Process image from file or bytes"""
+    try:
+        from PIL import Image
+        
+        # If it's a file path
+        if isinstance(image_data, str):
+            img = cv2.imread(image_data)
+        else:
+            # If it's bytes or UploadedFile, convert to numpy array
+            pil_image = Image.open(image_data)
+            img = cv2.cvtColor(np.array(pil_image), cv2.COLOR_RGB2BGR)
+        
+        if img is None:
+            raise ValueError("لم يتمكن من قراءة الصورة")
+        
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        
+        # Convert back to RGB for display
+        img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+        thresh_rgb = cv2.cvtColor(thresh, cv2.COLOR_GRAY2RGB)
+        
+        return thresh_rgb, img_rgb
+    except Exception as e:
+        raise ValueError(f"خطأ في معالجة الصورة: {str(e)}")
 
 # Dictionaries embedded
 sumerian_dict = {
@@ -147,13 +166,19 @@ uploaded_file = st.file_uploader("اختر صورة النقش القديم", ty
 script_type = st.selectbox("اختر نوع النص", ["sumerian", "akkadian"])
 
 if uploaded_file is not None:
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp_file:
-        tmp_file.write(uploaded_file.getvalue())
-        image_path = tmp_file.name
-
     try:
         with st.spinner("⏳ جاري معالجة الصورة..."):
-            thresh, original_img = preprocess_image(image_path)
+            # Process the uploaded file directly without saving
+            thresh, original_img = preprocess_image(uploaded_file)
+            
+            # For detection functions, we need to save temporarily
+            image_path = None
+            with tempfile.NamedTemporaryFile(delete=False, suffix=".png") as tmp_file:
+                from PIL import Image
+                # Convert numpy array back to image and save
+                pil_image = Image.fromarray(original_img)
+                pil_image.save(tmp_file.name)
+                image_path = tmp_file.name
 
             if script_type == "sumerian":
                 symbols = detect_sumerian(image_path)
@@ -192,12 +217,14 @@ if uploaded_file is not None:
                     st.write(context)
 
     except Exception as e:
-        st.error(f"خطأ في المعالجة: {str(e)}")
+        st.error(f"❌ خطأ في المعالجة: {str(e)}")
     finally:
-        try:
-            os.unlink(image_path)
-        except:
-            pass
+        # Cleanup temporary file if it was created
+        if 'image_path' in locals() and image_path:
+            try:
+                os.unlink(image_path)
+            except:
+                pass
 
 st.markdown("---")
 st.markdown("تم تطويره باستخدام Streamlit و OpenCV | نابو AI")
